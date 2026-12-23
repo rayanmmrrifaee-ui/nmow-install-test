@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>اختبار فتح نمو في كروم</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#f4f7f9;color:#0f1b3d;padding:18px;line-height:1.75}
+  h1{font-size:19px;margin:4px 0 12px}
+  .card{background:#fff;border-radius:16px;padding:16px;box-shadow:0 1px 3px rgba(0,0,0,.08);margin-bottom:14px}
+  .state{font-weight:700;font-size:17px;color:#0c7792}
+  .muted{color:#5b6b7c;font-size:13px;margin:6px 0 0}
+  .btn{display:block;width:100%;text-align:center;border:0;border-radius:12px;padding:14px;font-size:16px;font-weight:700;text-decoration:none;margin-top:10px;cursor:pointer;font-family:inherit}
+  .primary{background:#0c7792;color:#fff}
+  .secondary{background:#fff;color:#0c7792;border:1px solid #0c7792}
+  .ghost{background:#eef3f6;color:#0f1b3d}
+  pre{white-space:pre-wrap;word-break:break-all;font-size:11px;background:#0f1b3d;color:#d7e3ea;border-radius:12px;padding:12px;direction:ltr;text-align:left;margin:0}
+  .step{display:flex;gap:8px;align-items:flex-start;font-size:14px;margin-top:6px}
+  .dot{width:8px;height:8px;border-radius:50%;background:#0c7792;margin-top:9px;flex:0 0 8px}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<h1>اختبار: هل الصفحة بتنقّل نفسها لكروم؟</h1>
+
+<div class="card">
+  <div class="state" id="state">بنفحص المتصفح…</div>
+  <p class="muted" id="hint"></p>
+</div>
+
+<div class="card" id="panel" hidden>
+  <p style="margin:0;font-weight:700">النقل التلقائي ما حصلش</p>
+  <p class="muted" style="margin:6px 0 0">يعني ماسنجر منع النقلة من نفسه. جرّب الزرار اللي تحت.</p>
+  <a class="btn primary" id="b-chrome" href="#">افتح في Chrome</a>
+  <a class="btn secondary" id="b-default" href="#">افتح في المتصفح الافتراضي</a>
+  <button class="btn ghost" id="b-copy" type="button">نسخ الرابط</button>
+  <p class="muted" id="copy-note" hidden>اتنسخ. الصقه في كروم.</p>
+</div>
+
+<div class="card">
+  <p style="margin:0;font-weight:700">لو حصل نقل</p>
+  <div class="step"><span class="dot"></span><span>المفروض تشوف صفحة مكتبة نمو في كروم، وكروم يسألك «تثبيت التطبيق».</span></div>
+</div>
+
+<div class="card">
+  <p style="margin:0 0 8px;font-weight:700">بيانات الجهاز (للتقرير بس)</p>
+  <pre id="diag">…</pre>
+</div>
+
+<script>
+(function () {
+  var TARGET = 'https://nmow.net/library';
+  function withInstall(u) {
+    try { var x = new URL(u); x.searchParams.set('install', '1'); return x.toString(); } catch (e) { return u; }
+  }
+  var target = withInstall(TARGET);
+  var u = new URL(target);
+  var intentChrome = 'intent://' + u.host + u.pathname + u.search +
+    '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(target) + ';end';
+  var intentDefault = 'intent:' + target + '#Intent;end';
+
+  var ua = navigator.userAgent || '';
+  var inapp = /FBAN|FBAV|FB_IAB|FBIOS|Instagram|Messenger|musical_ly|BytedanceWebview|TikTok|Snapchat|Line\//i.test(ua);
+  var android = /Android/i.test(ua);
+  var log = [];
+  var stateEl = document.getElementById('state');
+  var hintEl = document.getElementById('hint');
+  var diagEl = document.getElementById('diag');
+
+  function paint() {
+    diagEl.textContent = [
+      'android: ' + android,
+      'in-app: ' + inapp,
+      'ua: ' + ua,
+      '',
+      'log:',
+      log.map(function (l) { return ' - ' + l; }).join('\n')
+    ].join('\n');
+  }
+
+  document.getElementById('b-chrome').href = intentChrome;
+  document.getElementById('b-default').href = intentDefault;
+  document.getElementById('b-copy').addEventListener('click', function () {
+    var done = function () { document.getElementById('copy-note').hidden = false; };
+    var fallback = function () {
+      var t = document.createElement('textarea');
+      t.value = target;
+      document.body.appendChild(t);
+      t.select();
+      try { document.execCommand('copy'); done(); } catch (e) {}
+      document.body.removeChild(t);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(target).then(done, fallback);
+    } else { fallback(); }
+  });
+
+  if (!android || !inapp) {
+    stateEl.textContent = 'الصفحة مفتوحة في متصفح عادي';
+    hintEl.textContent = inapp
+      ? 'متصفح جوّه تطبيق بس مش أندرويد (آيفون) — مفيش نقل تلقائي أصلًا.'
+      : 'افتح اللينك من ماسنجر أو فيسبوك على أندرويد عشان تشوف الحالة اللي بنختبرها.';
+    log.push('no hand-off: not an android in-app browser');
+    paint();
+    return;
+  }
+
+  stateEl.textContent = 'بنحاول ننقلك لكروم…';
+  hintEl.textContent = 'لو النقل نجح، الصفحة دي هتختفي ويفتح كروم.';
+  log.push('attempt 1: intent:// with package=com.android.chrome');
+  paint();
+  try { window.location.href = intentChrome; } catch (e) { log.push('attempt 1 threw'); }
+
+  setTimeout(function () {
+    log.push('attempt 2: intent: without package (default browser)');
+    paint();
+    try { window.location.replace(intentDefault); } catch (e) { log.push('attempt 2 threw'); }
+  }, 1500);
+
+  setTimeout(function () {
+    stateEl.textContent = 'النقل التلقائي ما حصلش';
+    document.getElementById('panel').hidden = false;
+    hintEl.textContent = 'لسه جوّه ماسنجر بعد محاولتين. جرّب الزرار.';
+    log.push('still inside the app after 3s');
+    paint();
+  }, 3000);
+
+  paint();
+})();
+</script>
+</body>
+</html>
