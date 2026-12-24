@@ -23,7 +23,7 @@
 </style>
 </head>
 <body>
-<h1>اختبار: هل الصفحة بتنقّل نفسها لكروم؟</h1>
+<h1>اختبار: هل الصفحة بتنقّل نفسها للمتصفح؟</h1>
 
 <div class="card">
   <div class="state" id="state">بنفحص المتصفح…</div>
@@ -41,7 +41,7 @@
 
 <div class="card">
   <p style="margin:0;font-weight:700">لو حصل نقل</p>
-  <div class="step"><span class="dot"></span><span>المفروض تشوف صفحة مكتبة نمو في كروم، وكروم يسألك «تثبيت التطبيق».</span></div>
+  <div class="step"><span class="dot"></span><span>المفروض تشوف صفحة مكتبة نمو في كروم (أو Safari على آيفون)، والمتصفح يسألك «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».</span></div>
 </div>
 
 <div class="card">
@@ -61,19 +61,28 @@
   var intentChrome = 'intent://' + u.host + u.pathname + u.search +
     '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(target) + ';end';
   var intentDefault = 'intent:' + target + '#Intent;end';
+  var safariHttps = 'x-safari-' + target;                       // حيلة فيسبوك/ماسنجر على آيفون
+  var instagramOut = 'instagram://extbrowser/?url=' + encodeURIComponent(target);
+  var chromeIos = 'googlechromes://' + u.host + u.pathname + u.search;
 
   var ua = navigator.userAgent || '';
   var inapp = /FBAN|FBAV|FB_IAB|FBIOS|Instagram|Messenger|musical_ly|BytedanceWebview|TikTok|Snapchat|Line\//i.test(ua);
   var android = /Android/i.test(ua);
+  var ios = (/iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) && !android;
+  var instagram = /Instagram/i.test(ua);
+
   var log = [];
   var stateEl = document.getElementById('state');
   var hintEl = document.getElementById('hint');
   var diagEl = document.getElementById('diag');
+  var panel = document.getElementById('panel');
 
   function paint() {
     diagEl.textContent = [
       'android: ' + android,
+      'ios: ' + ios,
       'in-app: ' + inapp,
+      'instagram: ' + instagram,
       'ua: ' + ua,
       '',
       'log:',
@@ -81,8 +90,11 @@
     ].join('\n');
   }
 
-  document.getElementById('b-chrome').href = intentChrome;
-  document.getElementById('b-default').href = intentDefault;
+  document.getElementById('b-chrome').href = android ? intentChrome : safariHttps;
+  document.getElementById('b-chrome').textContent = android ? 'افتح في Chrome' : 'افتح في Safari';
+  document.getElementById('b-default').href = android ? intentDefault : chromeIos;
+  document.getElementById('b-default').textContent = android ? 'افتح في المتصفح الافتراضي' : 'افتح في Chrome';
+
   document.getElementById('b-copy').addEventListener('click', function () {
     var done = function () { document.getElementById('copy-note').hidden = false; };
     var fallback = function () {
@@ -98,36 +110,69 @@
     } else { fallback(); }
   });
 
-  if (!android || !inapp) {
-    stateEl.textContent = 'الصفحة مفتوحة في متصفح عادي';
-    hintEl.textContent = inapp
-      ? 'متصفح جوّه تطبيق بس مش أندرويد (آيفون) — مفيش نقل تلقائي أصلًا.'
-      : 'افتح اللينك من ماسنجر أو فيسبوك على أندرويد عشان تشوف الحالة اللي بنختبرها.';
-    log.push('no hand-off: not an android in-app browser');
+  function showPanel(why) {
+    panel.hidden = false;
+    stateEl.textContent = 'النقل التلقائي ما حصلش';
+    hintEl.textContent = why;
+    paint();
+  }
+
+  if (!inapp) {
+    stateEl.textContent = ios ? 'آيفون في Safari' : 'الصفحة مفتوحة في متصفح عادي';
+    hintEl.textContent = ios
+      ? 'مفيش نقل تلقائي على آيفون. التثبيت: مشاركة ← إضافة إلى الشاشة الرئيسية.'
+      : 'افتح اللينك من ماسنجر أو فيسبوك على أندرويد أو آيفون عشان تشوف الحالة اللي بنختبرها.';
+    log.push('no hand-off: not an in-app browser');
     paint();
     return;
   }
 
-  stateEl.textContent = 'بنحاول ننقلك لكروم…';
-  hintEl.textContent = 'لو النقل نجح، الصفحة دي هتختفي ويفتح كروم.';
-  log.push('attempt 1: intent:// with package=com.android.chrome');
-  paint();
-  try { window.location.href = intentChrome; } catch (e) { log.push('attempt 1 threw'); }
-
-  setTimeout(function () {
-    log.push('attempt 2: intent: without package (default browser)');
+  if (android) {
+    stateEl.textContent = 'بنحاول ننقلك لكروم…';
+    hintEl.textContent = 'لو النقل نجح، الصفحة دي هتختفي ويفتح كروم.';
+    log.push('attempt 1: intent:// with package=com.android.chrome');
     paint();
-    try { window.location.replace(intentDefault); } catch (e) { log.push('attempt 2 threw'); }
-  }, 1500);
-
-  setTimeout(function () {
-    stateEl.textContent = 'النقل التلقائي ما حصلش';
-    document.getElementById('panel').hidden = false;
-    hintEl.textContent = 'لسه جوّه ماسنجر بعد محاولتين. جرّب الزرار.';
-    log.push('still inside the app after 3s');
+    try { window.location.href = intentChrome; } catch (e) { log.push('attempt 1 threw'); }
+    setTimeout(function () {
+      log.push('attempt 2: intent: without package (default browser)');
+      paint();
+      try { window.location.replace(intentDefault); } catch (e) { log.push('attempt 2 threw'); }
+    }, 1500);
+    setTimeout(function () { log.push('still inside the app after 3s'); showPanel('لسه جوّه التطبيق بعد محاولتين. جرّب الزرار.'); }, 3000);
     paint();
-  }, 3000);
+    return;
+  }
 
+  if (ios) {
+    stateEl.textContent = 'بنحاول ننقلك لـSafari…';
+    hintEl.textContent = 'حيلة آيفون: لو نجحت الصفحة دي هتختفي ويفتح Safari.';
+    log.push('attempt 1: x-safari-https (Facebook/Messenger iOS)');
+    paint();
+    try { window.location.href = safariHttps; } catch (e) { log.push('attempt 1 threw'); }
+    setTimeout(function () {
+      if (instagram) {
+        log.push('attempt 2: instagram://extbrowser (Instagram iOS)');
+        paint();
+        try { window.location.href = instagramOut; } catch (e) { log.push('attempt 2 threw'); }
+      } else {
+        log.push('attempt 2: skipped (not Instagram)');
+        paint();
+      }
+    }, 1500);
+    setTimeout(function () {
+      log.push('attempt 3: googlechromes://');
+      paint();
+      try { window.location.href = chromeIos; } catch (e) { log.push('attempt 3 threw'); }
+    }, 2500);
+    setTimeout(function () { log.push('still inside the app after 4s'); showPanel('لسه جوّه التطبيق بعد ٣ محاولات. جرّب الزرار أو انسخ الرابط.'); }, 4000);
+    paint();
+    return;
+  }
+
+  stateEl.textContent = 'متصفح تطبيق على نظام تاني';
+  hintEl.textContent = 'مفيش حيلة معروفة للنظام ده. انسخ الرابط وافتحه في متصفح الجهاز.';
+  panel.hidden = false;
+  log.push('unknown platform');
   paint();
 })();
 </script>
